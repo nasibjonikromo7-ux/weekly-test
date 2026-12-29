@@ -145,7 +145,7 @@ async function api(action, data = {}) {
     body: JSON.stringify({action, initData: window.Telegram?.WebApp?.initData || "", level, week, ...data})
   });
   const out = await res.json();
-  if (!res.ok) throw new Error(out.error || "Connection problem.");
+  if (!res.ok) throw new Error((out.error || "Connection problem.").split(" / ")[0]);
   return out;
 }
 function problem(error, retry) {
@@ -159,7 +159,7 @@ function chooseLevel() {
   screen(guest ? "👇 Choose your level" : "Choose your level", !guest);
   if (guest) {
     add("p", "Step 1 of 2 · Guest test");
-    add("p", "Darajangizni tanlang. Bilmasangiz, A1+ dan boshlang. / Not sure? Start with A1+.");
+    add("p", "Not sure? Start with A1+.");
   }
   window.scrollTo(0, 0);
   const grid = add("div", "", "grid");
@@ -167,24 +167,24 @@ function chooseLevel() {
   if (guest) {
     button("← I'm a BMC student", () => { guest = false; chooseLevel(); }, "back");
   } else {
-    button("🙋 Guest test · Mehmon →", () => { guest = true; chooseLevel(); }, "guest");
+    button("🙋 Guest test →", () => { guest = true; chooseLevel(); }, "guest");
   }
 }
 
 function chooseName() {
-  screen("Find your name · Ismingizni toping");
+  screen("Find your name");
   add("p", level);
   const input = add("input");
-  input.placeholder = "Type at least 3 letters / 3 ta harf";
+  input.placeholder = "Type at least 3 letters";
   const box = add("div");
   let latest = 0;
-  const next = button("Continue · Davom etish", () => chooseWeek(), "main");
+  const next = button("Continue", () => chooseWeek(), "main");
   next.disabled = true;
   button("← Back", chooseLevel, "back");
   const notFound = () => {
-    add("p", "Can’t find your name? · Ismingiz yo‘qmi?", "", box);
-    button("🙋 I’m not a BMC student · Mehmonman", () => { guest = true; name = input.value.trim(); guestForm(); }, "", box);
-    button("💬 I’m a student: contact IT manager · IT menejerga yozish", () => openTelegram(IT_MANAGER), "", box);
+    add("p", "Can’t find your name?", "", box);
+    button("🙋 I’m not a BMC student", () => { guest = true; name = input.value.trim(); guestForm(); }, "", box);
+    button("💬 I’m a student: contact IT manager", () => openTelegram(IT_MANAGER), "", box);
   };
   input.oninput = async () => {
     const t = input.value.trim();
@@ -204,46 +204,45 @@ function chooseName() {
       }, "", box));
       notFound();
     } catch (e) {
-      if (mine === latest) add("p", e.message === "Failed to fetch" ? "No connection. Check your internet. / Internetni tekshiring." : e.message, "", box);
+      if (mine === latest) add("p", e.message === "Failed to fetch" ? "No connection. Check your internet." : e.message, "", box);
     }
   };
 }
 
 async function guestForm() {
-  screen("Your details · Ma’lumotlaringiz");
+  screen("Your details");
   add("p", "Step 2 of 2 · " + level);
   window.scrollTo(0, 0);
   const input = add("input");
-  input.placeholder = "Full name / Ism familiya";
+  input.placeholder = "Full name";
   input.value = name || "";
-  const share = button("📱 Share my number · Raqamimni yuborish", () => {
+  const share = button("📱 Share my number", () => {
     const tg = window.Telegram?.WebApp;
-    if (!tg?.isVersionAtLeast?.("6.9")) { status.textContent = "Please update Telegram. / Telegramni yangilang."; return; }
+    if (!tg?.isVersionAtLeast?.("6.9")) { status.textContent = "Please update Telegram."; return; }
     tg.requestContact(async sent => {
       if (!sent) return;
-      status.textContent = "Saving… / Saqlanmoqda…";
+      status.textContent = "Saving…";
       // the number reaches the bot a moment later, so check a few times
       for (let n = 0; n < 6; n++) {
         await new Promise(r => setTimeout(r, 1000));
         try { if ((await api("contact")).phone) { have.phone = true; break; } } catch (e) {}
       }
-      status.textContent = have.phone ? "Number saved ✅ Raqam saqlandi" : "Not received yet, try again. / Qayta urinib ko‘ring.";
+      status.textContent = have.phone ? "Number saved ✅" : "Not received yet, try again.";
       update();
     });
   });
   const status = add("p");
   add("p", "BMC Ta’lim may contact you about courses. Under 18? Ask a parent first.");
-  add("p", "BMC Ta’lim kurslar bo‘yicha siz bilan bog‘lanishi mumkin. 18 yoshga to‘lmagan bo‘lsangiz, avval ota-onangizdan ruxsat so‘rang.");
-  const next = button("Continue · Davom etish", () => { name = input.value.trim(); chooseWeek(); }, "main");
+  const next = button("Continue", () => { name = input.value.trim(); chooseWeek(); }, "main");
   button("← Back", chooseLevel, "back");
   let have = {};
   const update = () => { next.disabled = input.value.trim().length < 3 || !(have.phone || have.username); };
   input.oninput = update;
   update();
   try { have = await api("contact"); } catch (e) { status.textContent = e.message; }
-  if (have.phone) status.textContent = "Number saved ✅ Raqam saqlandi";
-  else if (have.username) status.textContent = "We have your Telegram username ✅ Sharing the number is optional. / Raqam yuborish ixtiyoriy.";
-  else status.textContent = "Share your number to continue. / Davom etish uchun raqamingizni yuboring.";
+  if (have.phone) status.textContent = "Number saved ✅";
+  else if (have.username) status.textContent = "We have your Telegram username ✅ Sharing the number is optional.";
+  else status.textContent = "Share your number to continue.";
   update();
 }
 
@@ -255,7 +254,7 @@ async function chooseWeek() {
   try { out = await api("weeks"); } catch (e) { if (mine === view) problem(e, chooseWeek); return; }
   if (mine !== view) return;   // the user has already moved on
   minutes = out.minutes;
-  add("p", "Tests are on Sundays · Testlar yakshanba kuni");
+  add("p", "Tests are on Sundays");
   const grid = add("div", "", "grid");
   out.weeks.forEach(w => {
     const day = w.date.slice(8) + "." + w.date.slice(5, 7);
@@ -266,16 +265,16 @@ async function chooseWeek() {
     }, "", grid);
     b.disabled = w.state === "locked";
   });
-  add("p", "🏆 = results and mistakes · natijalar va xatolar");
+  add("p", "🏆 = results and mistakes");
   button("← Back", () => guest ? guestForm() : chooseName(), "back");
 }
 
 function ready() {
   screen("Week " + week, true);
-  add("p", minutes + " minutes for the whole test · Butun testga " + minutes + " daqiqa");
+  add("p", minutes + " minutes for the whole test");
   add("p", "One attempt. You cannot go back after answering.");
   add("p", "If the app closes, open this week again. The clock keeps running.");
-  add("p", "Translation tasks in · Tarjima tili:");
+  add("p", "Translate from:");
   const pick = add("div", "", "grid");
   const choices = [["uz", "O‘zbekcha"], ["ru", "Русский"]].map(([code, label]) => {
     const b = button(label, () => { lang = code; paint(); }, "", pick);
@@ -360,14 +359,14 @@ async function review() {
   try { out = await api("review"); } catch (e) { if (mine === view) { add("p", e.message); button("← Back", chooseWeek, "back"); } return; }
   if (mine !== view) return;
   add("div", out.score + " / " + out.total, "score");
-  if (out.checking) add("p", "Your teacher is still checking answers. Rankings come soon. / Javoblar tekshirilmoqda.");
-  if (out.place) add("p", "Your place · O‘rningiz: " + out.place + " / " + out.of);
+  if (out.checking) add("p", "Your teacher is still checking answers. Rankings come soon.");
+  if (out.place) add("p", "Your place: " + out.place + " / " + out.of);
   if (out.top.length) {
     const ad = add("div", "", "ad");
     add("p", "🏆 Top " + out.top.length + " · " + level, "", ad);
     out.top.forEach((t, n) => add("p", (n + 1) + ". " + t.name + " · " + t.score, "", ad));
   }
-  if (out.mistakes.length) add("h1", "Your mistakes · Xatolaringiz");
+  if (out.mistakes.length) add("h1", "Your mistakes");
   out.mistakes.forEach(m => {
     const box = add("div", "", "ad");
     if (m.instruction) add("p", m.instruction, "task", box);
@@ -386,9 +385,9 @@ async function result() {
   screen("Well done! 🎉");
   add("p", name + " · " + level + " · Week " + week);
   add("div", out.score + " / " + out.total, "score");
-  if (out.pending) add("p", out.pending + " answers are waiting for your teacher, so your score may go up. / " + out.pending + " ta javobni o‘qituvchi tekshiradi.");
+  if (out.pending) add("p", out.pending + " answers are waiting for your teacher, so your score may go up.");
   add("p", "Your result is saved ✅");
-  add("p", "Mistakes and rankings open tomorrow. / Xatolar va reyting ertaga ochiladi.");
+  add("p", "Mistakes and rankings open tomorrow.");
   advert();
   button("Back to tests", chooseWeek);
 }

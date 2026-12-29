@@ -52,6 +52,7 @@ button.guest:active{transform:translateY(4px);box-shadow:0 2px 0 #963320}
 const CENTER = "BMC Ta’lim";
 const CONTACT = "https://t.me/KasansaySPC";   // your center's Telegram link
 const SECONDS = 30;                           // time for each question
+const IT_MANAGER = "https://t.me/nasibjon_ikromov";
 const API = "https://mixckstpqxenccwndikr.supabase.co/functions/v1/api";
 
 const LEVELS = ["A1+", "A2", "B1", "B1+", "B2", "B2+"];
@@ -113,6 +114,10 @@ function screen(title, art) {
 function tab(id) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.id === id));
 }
+function openTelegram(url) {
+  if (window.Telegram?.WebApp?.initData) Telegram.WebApp.openTelegramLink(url);
+  else window.open(url);
+}
 function advert() {
   const ad = add("div", "", "ad");
   add("p", "📚 Study English with " + CENTER, "", ad);
@@ -165,29 +170,41 @@ function chooseLevel() {
 }
 
 function chooseName() {
-  screen("Who are you?");
+  screen("Find your name · Ismingizni toping");
+  add("p", level);
   const input = add("input");
-  input.placeholder = "Search or type your full name";
+  input.placeholder = "Type at least 3 letters / 3 ta harf";
   const box = add("div");
   let latest = 0;
-  const next = button("Continue", () => { name = input.value.trim(); chooseWeek(); }, "main");
-  const update = async () => {
+  const next = button("Continue · Davom etish", () => chooseWeek(), "main");
+  next.disabled = true;
+  button("← Back", chooseLevel, "back");
+  const notFound = () => {
+    add("p", "Can’t find your name? · Ismingiz yo‘qmi?", "", box);
+    button("🙋 I’m not a BMC student · Mehmonman", () => { guest = true; name = input.value.trim(); guestForm(); }, "", box);
+    button("💬 I’m a student: contact IT manager · IT menejerga yozish", () => openTelegram(IT_MANAGER), "", box);
+  };
+  input.oninput = async () => {
     const t = input.value.trim();
     const mine = ++latest;
-    next.disabled = t.length < 3;
+    name = "";
+    next.disabled = true;
     box.textContent = "";
     if (t.length < 3) return;
     try {
       const {names} = await api("names", {search: t});
       if (mine !== latest) return;
-      names.forEach(n => button(n, () => { input.value = n; box.textContent = ""; }, "", box));
+      names.forEach(n => button(n, () => {
+        latest++;
+        name = input.value = n;
+        box.textContent = "";
+        next.disabled = false;
+      }, "", box));
+      notFound();
     } catch (e) {
-      if (mine === latest) add("p", e.message, "", box);
+      if (mine === latest) add("p", e.message === "Failed to fetch" ? "No connection. Check your internet. / Internetni tekshiring." : e.message, "", box);
     }
   };
-  input.oninput = update;
-  next.disabled = true;
-  button("← Back", chooseLevel, "back");
 }
 
 async function guestForm() {
@@ -248,12 +265,18 @@ function ready() {
   screen("Week " + week, true);
   add("p", SECONDS + " seconds for each question");
   add("p", "You have one attempt. You cannot go back after answering.");
+  add("p", "If the app closes, open this week again to continue.");
   const start = button("Start test", async () => {
     start.disabled = true;
     document.body.classList.add("testing");   // no menu while the test loads
     app.querySelector(".back").remove();
-    try { list = (await api("start", {name, guest})).questions; } catch (e) { return problem(e); }
-    i = 0; answers = {}; question();
+    try {
+      const out = await api("start", {name, guest});
+      list = out.questions;
+      answers = out.answers || {};     // saved answers of an unfinished test
+    } catch (e) { return problem(e); }
+    i = 0;
+    list.length ? question() : result();
   }, "main");
   button("← Back", chooseWeek, "back");
 }
@@ -273,6 +296,7 @@ function question() {
     if (done) return;
     done = true;
     answers[item.id] = value;
+    api("answer", {answers}).catch(() => {});   // save progress
     i++;
     i < list.length ? question() : result();
   };

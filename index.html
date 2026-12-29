@@ -1,44 +1,183 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weekly Test</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-body{font-family:sans-serif;padding:20px;text-align:center}
-input,button{font-size:20px;padding:12px;width:100%;box-sizing:border-box;margin-top:12px}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#111)}
+main{max-width:460px;margin:auto;padding:20px}
+h1{font-size:24px;text-align:center}
+p{text-align:center}
+button,input,a.btn{display:block;width:100%;box-sizing:border-box;font-size:18px;padding:14px;margin-top:10px;border-radius:12px;border:1px solid #8886;text-align:center;text-decoration:none}
+input{background:transparent;color:inherit}
+button,a.btn{background:var(--tg-theme-secondary-bg-color,#f1f3f5);color:inherit;cursor:pointer}
+.main{background:var(--tg-theme-button-color,#2481cc);color:var(--tg-theme-button-text-color,#fff);border:0}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.bar{height:8px;background:#8883;border-radius:4px;overflow:hidden}
+.bar div{height:100%;background:var(--tg-theme-button-color,#2481cc)}
+.ad{margin-top:24px;padding:14px;border:2px dashed #8886;border-radius:12px}
 </style>
 </head>
 <body>
-<h2 id="q"></h2>
-<form id="f">
-<input id="a" placeholder="Type in English" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-<button>Next</button>
-</form>
+<main id="app"></main>
 <script>
-const words = [
-  ["deraza", ["window"]],
-  ["o‘qituvchi", ["teacher"]],
-  ["chiroyli", ["beautiful", "pretty"]],
-  ["sotib olmoq", ["buy"]],
-  ["ob-havo", ["weather"]]
+// ---- CHANGE THESE ----
+const CENTER = "Our Learning Center";
+const CONTACT = "https://t.me/your_center";   // your center's Telegram link
+const OPEN_WEEKS = [1, 2];
+const SECONDS = 30;                           // time for each question
+
+// Fake names for now. Real names will come from Supabase.
+const NAMES = ["Student One", "Student Two", "Student Three"];
+const LEVELS = ["A1+", "A2", "B1", "B1+", "B2", "B2+"];
+
+// Demo questions, the same for every level and week.
+// With "options" = multiple choice. Without = typed answer.
+const QUESTIONS = [
+  {q: "Translate: deraza", answers: ["window"]},
+  {q: "She ___ to school every day.", options: ["go", "goes", "going"], answers: ["goes"]},
+  {q: "Past simple of \"buy\"", answers: ["bought"]},
+  {q: "I ___ TV now.", options: ["watch", "am watching", "watched"], answers: ["am watching"]},
+  {q: "Translate: o‘qituvchi", answers: ["teacher"]}
 ];
-words.sort(() => Math.random() - 0.5);
-let i = 0, score = 0;
-const q = document.getElementById("q");
-const a = document.getElementById("a");
-const f = document.getElementById("f");
-function show(){ q.textContent = words[i][0]; a.value = ""; a.focus(); }
-f.onsubmit = e => {
-  e.preventDefault();
-  if (words[i][1].includes(a.value.trim().toLowerCase())) score++;
-  i++;
-  if (i < words.length) show();
-  else { q.textContent = "Score: " + score + " / " + words.length; f.remove(); }
-};
-Telegram.WebApp.ready();
-show();
+
+const app = document.getElementById("app");
+let level, name, week, list, i, score, timer;
+
+function add(tag, text, cls, parent = app) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (cls) el.className = cls;
+  parent.appendChild(el);
+  return el;
+}
+function button(text, onClick, cls, parent) {
+  const b = add("button", text, cls, parent);
+  b.type = "button";
+  b.onclick = onClick;
+  return b;
+}
+function screen(title) {
+  clearInterval(timer);
+  app.textContent = "";
+  add("h1", title);
+}
+function shuffle(items) {
+  const a = [...items];
+  for (let k = a.length - 1; k > 0; k--) {
+    const j = Math.floor(Math.random() * (k + 1));
+    [a[k], a[j]] = [a[j], a[k]];
+  }
+  return a;
+}
+
+function chooseLevel() {
+  screen("Choose your level");
+  const grid = add("div", "", "grid");
+  LEVELS.forEach(l => button(l, () => { level = l; chooseName(); }, "", grid));
+}
+
+function chooseName() {
+  screen("Who are you?");
+  const input = add("input");
+  input.placeholder = "Search or type your full name";
+  const box = add("div");
+  const next = button("Continue", () => { name = input.value.trim(); chooseWeek(); }, "main");
+  const update = () => {
+    box.textContent = "";
+    const t = input.value.trim().toLowerCase();
+    NAMES.filter(n => n.toLowerCase().includes(t)).forEach(n =>
+      button(n, () => { input.value = n; update(); }, "", box));
+    next.disabled = t.length < 3;
+  };
+  input.oninput = update;
+  update();
+  button("← Back", chooseLevel);
+}
+
+function chooseWeek() {
+  screen("Weekly tests · " + level);
+  add("p", name);
+  const grid = add("div", "", "grid");
+  for (let w = 1; w <= 8; w++) {
+    const open = OPEN_WEEKS.includes(w);
+    const b = button((open ? "" : "🔒 ") + "Week " + w, () => { week = w; ready(); }, "", grid);
+    b.disabled = !open;
+  }
+  button("← Back", chooseName);
+}
+
+function ready() {
+  screen("Week " + week);
+  add("p", QUESTIONS.length + " questions · " + SECONDS + " seconds each");
+  add("p", "You cannot go back after answering.");
+  button("Start test", () => { list = shuffle(QUESTIONS); i = 0; score = 0; question(); }, "main");
+  button("← Back", chooseWeek);
+}
+
+function question() {
+  const item = list[i];
+  screen(item.q);
+  const bar = add("div", "", "bar");
+  add("div", "", "", bar).style.width = (i / list.length * 100) + "%";
+  const info = add("p");
+  let done = false, input;
+  const answer = value => {
+    if (done) return;
+    done = true;
+    if (item.answers.includes(value.trim().toLowerCase())) score++;
+    i++;
+    i < list.length ? question() : result();
+  };
+  if (item.options) {
+    shuffle(item.options).forEach(o => button(o, () => answer(o)));
+  } else {
+    const form = add("form");
+    input = add("input", "", "", form);
+    input.placeholder = "Type your answer";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("autocorrect", "off");
+    input.setAttribute("autocapitalize", "off");
+    add("button", "Next", "main", form);
+    form.onsubmit = e => { e.preventDefault(); answer(input.value); };
+    input.focus();
+  }
+  const end = Date.now() + SECONDS * 1000;
+  const tick = () => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    info.textContent = "Question " + (i + 1) + " of " + list.length + " · ⏱ " + Math.max(left, 0);
+    if (left <= 0) answer(input ? input.value : "");
+  };
+  timer = setInterval(tick, 500);
+  tick();
+}
+
+function result() {
+  screen("Well done! 🎉");
+  add("p", name + " · " + level + " · Week " + week);
+  add("h1", score + " / " + list.length);
+  add("p", "Demo version: the result is not sent to the teacher yet.");
+  const ad = add("div", "", "ad");
+  add("p", "📚 Study English with " + CENTER, "", ad);
+  add("p", "New groups start every two months.", "", ad);
+  const link = add("a", "Contact us", "btn main", ad);
+  link.href = CONTACT;
+  link.onclick = e => {
+    if (window.Telegram?.WebApp?.initData) {
+      e.preventDefault();
+      Telegram.WebApp.openTelegramLink(CONTACT);
+    }
+  };
+  button("Back to tests", chooseWeek);
+}
+
+window.Telegram?.WebApp?.ready();
+window.Telegram?.WebApp?.expand();
+chooseLevel();
 </script>
 </body>
 </html>

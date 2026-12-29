@@ -75,6 +75,17 @@ let level, name, week, list, i, answers, timer;
 let guest = false;
 let minutes = 30, lang = "uz", endsAt = 0;
 let view = 0;                                 // counts screen changes
+let left = 0, away = false, testing = false;  // how often the app was left during a test
+
+function leaving() {
+  if (!testing || away) return;
+  away = true;
+  left++;
+  api("answer", {answers, left}).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) leaving(); else away = false; });
+window.Telegram?.WebApp?.onEvent?.("deactivated", leaving);
+window.Telegram?.WebApp?.onEvent?.("activated", () => { away = false; });
 
 function add(tag, text, cls, parent = app) {
   const el = document.createElement(tag);
@@ -153,6 +164,7 @@ function center() {
 async function api(action, data = {}) {
   const res = await fetch(API, {
     method: "POST",
+    keepalive: true,
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({action, initData: window.Telegram?.WebApp?.initData || "", level, week, ...data})
   });
@@ -161,10 +173,12 @@ async function api(action, data = {}) {
   return out;
 }
 function problem(error, retry) {
+  testing = false;
   screen("Sorry");
   add("p", error.message === "Failed to fetch" ? "No connection. Check your internet." : error.message);
   if (retry) button("Try again", retry, "main");
   else button("Back to start", chooseLevel);
+  if (error.message.includes("IT manager")) button("💬 Contact IT manager", () => openTelegram(IT_MANAGER), "main");
 }
 
 function chooseLevel() {
@@ -263,10 +277,10 @@ async function chooseWeek() {
   add("p", name);
   const mine = view;
   let out;
-  try { out = await api("weeks"); } catch (e) { if (mine === view) problem(e, chooseWeek); return; }
+  try { out = await api("weeks", {guest}); } catch (e) { if (mine === view) problem(e, chooseWeek); return; }
   if (mine !== view) return;   // the user has already moved on
   minutes = out.minutes;
-  add("p", "Tests are on Sundays");
+  add("p", guest ? "Guest tests open the day after each Sunday test." : "Tests are on Sundays");
   const grid = add("div", "", "grid");
   out.weeks.forEach(w => {
     const day = w.date.slice(8) + "." + w.date.slice(5, 7);
@@ -285,6 +299,7 @@ function ready() {
   screen("Week " + week, true);
   add("p", minutes + " minutes for the whole test");
   add("p", "One attempt. You cannot go back after answering.");
+  add("p", "⚠️ Stay in the app. Your teacher sees if you leave it.");
   add("p", "If the app closes, open this week again. The clock keeps running.");
   add("p", "Translate from:");
   const pick = add("div", "", "grid");
@@ -306,6 +321,7 @@ function ready() {
       const out = await api("start", {name, guest});
       list = out.questions;
       answers = out.answers || {};     // saved answers of an unfinished test
+      left = out.left || 0;
       endsAt = Date.now() + out.seconds * 1000;
     } catch (e) { return problem(e); }
     i = 0;
@@ -315,6 +331,7 @@ function ready() {
 }
 
 function question() {
+  testing = true;
   const item = list[i];
   screen((lang === "ru" && item.question_ru) || item.question);
   document.body.classList.add("testing");
@@ -330,7 +347,7 @@ function question() {
     if (done) return;
     done = true;
     answers[item.id] = value;
-    api("answer", {answers}).catch(() => {});   // save progress
+    api("answer", {answers, left}).catch(() => {});   // save progress
     i++;
     i < list.length ? question() : result();
   };
@@ -390,10 +407,11 @@ async function review() {
 }
 
 async function result() {
+  testing = false;
   screen("Sending…");
   document.body.classList.add("testing");
   let out;
-  try { out = await api("submit", {answers}); } catch (e) { return problem(e, result); }
+  try { out = await api("submit", {answers, left}); } catch (e) { return problem(e, result); }
   screen("Well done! 🎉");
   add("p", name, "who");
   add("p", level + " · Week " + week, "chip");

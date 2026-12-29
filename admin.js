@@ -114,12 +114,30 @@ async function results(lv, wk) {
       (r.pending ? " · " + r.pending + " to check" : "") + (r.left ? " · ⚠️ left the app " + r.left + "×" : ""), "", card);
     const contact = [r.phone, r.guest && r.username ? "@" + r.username : ""].filter(Boolean).join(" · ");
     if (contact) add("small", contact, "", card);
+    button("👁 See answers", () => answersOf(r, lv, wk), "small", card);
     const reset = button("Reset", null, "small", card);
     reset.onclick = async () => {
       if (await ask("Delete this attempt by " + r.name + "? This cannot be undone.")) {
         act(reset, () => admin("reset", {id: r.id}), () => results(lv, wk))();
       }
     };
+  });
+}
+
+async function answersOf(r, lv, wk) {
+  const here = page("👁 Answers", () => results(lv, wk));
+  add("p", r.name + " · " + lv + " · Week " + wk);
+  let out;
+  try { out = await admin("detail", {id: r.id}); } catch (e) { if (here()) fail(e); return; }
+  if (!here()) return;
+  add("p", out.score + " / " + out.total, "who");
+  out.items.forEach((m, n) => {
+    const card = add("div", "", "card");
+    add("small", (n + 1) + ". " + (m.instruction || ""), "", card);
+    add("strong", m.question, "", card);
+    const icon = {right: "✅ ", wrong: "❌ ", pending: "⏳ "}[m.state];
+    add("small", icon + (m.given || "no answer"), "", card);
+    if (m.state !== "right") add("small", "Key: " + m.correct, "", card);
   });
 }
 

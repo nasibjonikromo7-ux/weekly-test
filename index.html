@@ -53,6 +53,15 @@ button.guest:active{transform:translateY(4px);box-shadow:0 2px 0 #963320}
 .info strong,.info small{display:block}
 .info small{color:var(--soft);font-size:14px}
 .info.amber{background:#fff3da}
+select{display:block;width:100%;font:inherit;font-size:17px;padding:14px;margin-top:12px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.card{margin-top:12px;padding:14px;background:var(--card);border-radius:20px;border:1px solid var(--line)}
+.card strong,.card small{display:block}
+.card small{color:var(--soft);margin-top:4px}
+button.small{font-size:15px;padding:10px;margin-top:10px}
+button.row{text-align:left;font-weight:500;padding:13px 16px;margin-top:8px}
+button.danger{color:#a5321c;border-color:#f0c4bb;margin-top:24px}
+.error{color:#a5321c;font-weight:700}
+nav button{white-space:nowrap;padding-left:6px;padding-right:6px}
 </style>
 </head>
 <body>
@@ -453,5 +462,6 @@ document.getElementById("tabTests").onclick = chooseLevel;
 document.getElementById("tabCenter").onclick = center;
 chooseLevel();
 </script>
+<script src="admin.js"></script>
 </body>
 </html>

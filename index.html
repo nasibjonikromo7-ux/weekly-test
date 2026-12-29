@@ -39,6 +39,8 @@ nav{left:12px;right:12px;bottom:10px;border-radius:24px;border:1px solid var(--l
 button.guest{background:#c4462c;color:#fff;border:0;border-radius:40px;margin-top:22px;box-shadow:0 6px 0 #963320,0 10px 20px #c4462c40}
 button.guest:active{transform:translateY(4px);box-shadow:0 2px 0 #963320}
 .wait{pointer-events:none}
+.grid button.off{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.task{font-weight:700;color:var(--accent)}
 </style>
 </head>
 <body>
@@ -51,7 +53,6 @@ button.guest:active{transform:translateY(4px);box-shadow:0 2px 0 #963320}
 // ---- CHANGE THESE ----
 const CENTER = "BMC Ta’lim";
 const CONTACT = "https://t.me/KasansaySPC";   // your center's Telegram link
-const SECONDS = 30;                           // time for each question
 const IT_MANAGER = "https://t.me/nasibjon_ikromov";
 const API = "https://mixckstpqxenccwndikr.supabase.co/functions/v1/api";
 
@@ -60,6 +61,7 @@ const LEVELS = ["A1+", "A2", "B1", "B1+", "B2", "B2+"];
 const app = document.getElementById("app");
 let level, name, week, list, i, answers, timer;
 let guest = false;
+let minutes = 30, lang = "uz", endsAt = 0;
 let view = 0;                                 // counts screen changes
 
 function add(tag, text, cls, parent = app) {
@@ -249,23 +251,42 @@ async function chooseWeek() {
   screen("Weekly tests · " + level);
   add("p", name);
   const mine = view;
-  let open;
-  try { open = (await api("weeks")).weeks; } catch (e) { if (mine === view) problem(e, chooseWeek); return; }
+  let out;
+  try { out = await api("weeks"); } catch (e) { if (mine === view) problem(e, chooseWeek); return; }
   if (mine !== view) return;   // the user has already moved on
+  minutes = out.minutes;
+  add("p", "Tests are on Sundays · Testlar yakshanba kuni");
   const grid = add("div", "", "grid");
-  for (let w = 1; w <= 8; w++) {
-    const ok = open.includes(w);
-    const b = button((ok ? "" : "🔒 ") + "Week " + w, () => { week = w; ready(); }, "", grid);
-    b.disabled = !ok;
-  }
+  out.weeks.forEach(w => {
+    const day = w.date.slice(8) + "." + w.date.slice(5, 7);
+    const mark = w.state === "locked" ? "🔒 " : w.state === "closed" ? "🏆 " : "";
+    const b = button(mark + "Week " + w.week + " · " + day, () => {
+      week = w.week;
+      w.state === "closed" ? review() : ready();
+    }, "", grid);
+    b.disabled = w.state === "locked";
+  });
+  add("p", "🏆 = results and mistakes · natijalar va xatolar");
   button("← Back", () => guest ? guestForm() : chooseName(), "back");
 }
 
 function ready() {
   screen("Week " + week, true);
-  add("p", SECONDS + " seconds for each question");
-  add("p", "You have one attempt. You cannot go back after answering.");
-  add("p", "If the app closes, open this week again to continue.");
+  add("p", minutes + " minutes for the whole test · Butun testga " + minutes + " daqiqa");
+  add("p", "One attempt. You cannot go back after answering.");
+  add("p", "If the app closes, open this week again. The clock keeps running.");
+  add("p", "Translation tasks in · Tarjima tili:");
+  const pick = add("div", "", "grid");
+  const choices = [["uz", "O‘zbekcha"], ["ru", "Русский"]].map(([code, label]) => {
+    const b = button(label, () => { lang = code; paint(); }, "", pick);
+    b.dataset.lang = code;
+    return b;
+  });
+  const paint = () => choices.forEach(b => {
+    b.classList.toggle("off", b.dataset.lang !== lang);
+    b.setAttribute("aria-pressed", b.dataset.lang === lang);
+  });
+  paint();
   const start = button("Start test", async () => {
     start.disabled = true;
     document.body.classList.add("testing");   // no menu while the test loads
@@ -274,6 +295,7 @@ function ready() {
       const out = await api("start", {name, guest});
       list = out.questions;
       answers = out.answers || {};     // saved answers of an unfinished test
+      endsAt = Date.now() + out.seconds * 1000;
     } catch (e) { return problem(e); }
     i = 0;
     list.length ? question() : result();
@@ -283,11 +305,12 @@ function ready() {
 
 function question() {
   const item = list[i];
-  screen(item.question);
+  screen((lang === "ru" && item.question_ru) || item.question);
   document.body.classList.add("testing");
   // ignore accidental double taps from the previous question
   app.classList.add("wait");
   setTimeout(() => app.classList.remove("wait"), 350);
+  if (item.instruction) app.insertBefore(add("p", item.instruction, "task"), app.firstChild);
   const bar = add("div", "", "bar");
   add("div", "", "", bar).style.width = (i / list.length * 100) + "%";
   const info = add("p");
@@ -306,6 +329,7 @@ function question() {
     const form = add("form");
     input = add("input", "", "", form);
     input.placeholder = "Type your answer";
+    input.maxLength = 300;
     input.autocomplete = "off";
     input.spellcheck = false;
     input.setAttribute("autocorrect", "off");
@@ -314,14 +338,44 @@ function question() {
     form.onsubmit = e => { e.preventDefault(); answer(input.value); };
     input.focus();
   }
-  const end = Date.now() + SECONDS * 1000;
   const tick = () => {
-    const left = Math.ceil((end - Date.now()) / 1000);
-    info.textContent = "Question " + (i + 1) + " of " + list.length + " · ⏱ " + Math.max(left, 0);
-    if (left <= 0) answer(input ? input.value : "");
+    const left = Math.max(Math.ceil((endsAt - Date.now()) / 1000), 0);
+    info.textContent = "Question " + (i + 1) + " of " + list.length + " · ⏱ " +
+      Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+    if (left <= 0) {          // time is up: keep what is typed and finish
+      clearInterval(timer);
+      if (input?.value) answers[item.id] = input.value;
+      result();
+    }
   };
   timer = setInterval(tick, 500);
   tick();
+}
+
+async function review() {
+  screen("Week " + week + " results");
+  add("p", name + " · " + level);
+  const mine = view;
+  let out;
+  try { out = await api("review"); } catch (e) { if (mine === view) { add("p", e.message); button("← Back", chooseWeek, "back"); } return; }
+  if (mine !== view) return;
+  add("div", out.score + " / " + out.total, "score");
+  if (out.checking) add("p", "Your teacher is still checking answers. Rankings come soon. / Javoblar tekshirilmoqda.");
+  if (out.place) add("p", "Your place · O‘rningiz: " + out.place + " / " + out.of);
+  if (out.top.length) {
+    const ad = add("div", "", "ad");
+    add("p", "🏆 Top " + out.top.length + " · " + level, "", ad);
+    out.top.forEach((t, n) => add("p", (n + 1) + ". " + t.name + " · " + t.score, "", ad));
+  }
+  if (out.mistakes.length) add("h1", "Your mistakes · Xatolaringiz");
+  out.mistakes.forEach(m => {
+    const box = add("div", "", "ad");
+    if (m.instruction) add("p", m.instruction, "task", box);
+    add("p", m.question, "", box);
+    add("p", (m.pending ? "⏳ " : "❌ ") + (m.given || "no answer"), "", box);
+    add("p", "✅ " + m.correct, "", box);
+  });
+  button("← Back", chooseWeek, "back");
 }
 
 async function result() {
@@ -332,7 +386,9 @@ async function result() {
   screen("Well done! 🎉");
   add("p", name + " · " + level + " · Week " + week);
   add("div", out.score + " / " + out.total, "score");
+  if (out.pending) add("p", out.pending + " answers are waiting for your teacher, so your score may go up. / " + out.pending + " ta javobni o‘qituvchi tekshiradi.");
   add("p", "Your result is saved ✅");
+  add("p", "Mistakes and rankings open tomorrow. / Xatolar va reyting ertaga ochiladi.");
   advert();
   button("Back to tests", chooseWeek);
 }

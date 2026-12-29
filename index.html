@@ -32,7 +32,7 @@ nav button{max-width:220px;margin:0;border:0;box-shadow:none;background:none;col
 nav button.on{background:#e6ebfc;color:var(--accent)}
 .testing nav{display:none}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;margin-bottom:12px}
-.brand img{height:42px;border-radius:12px}
+.brand img{width:56px;height:56px}
 .brand span{background:var(--accent);color:#fff;border-radius:12px;padding:8px 10px}
 .grid button{background:linear-gradient(135deg,#7f93e8,#4a63cf);color:#fff;border:0}
 nav{left:12px;right:12px;bottom:10px;border-radius:24px;border:1px solid var(--line);box-shadow:0 8px 24px #2a3f8f26;padding:8px}
@@ -46,7 +46,7 @@ nav{left:12px;right:12px;bottom:10px;border-radius:24px;border:1px solid var(--l
 </nav>
 <script>
 // ---- CHANGE THESE ----
-const CENTER = "BMC";
+const CENTER = "BMC Ta’lim";
 const CONTACT = "https://t.me/your_center";   // your center's Telegram link
 const SECONDS = 30;                           // time for each question
 const API = "https://mixckstpqxenccwndikr.supabase.co/functions/v1/api";
@@ -88,7 +88,7 @@ function brand() {
   img.alt = "BMC logo";
   img.onerror = () => img.replaceWith(Object.assign(document.createElement("span"), {textContent: "BMC"}));
   img.src = "logo.png";
-  add("div", "Weekly Tests", "", row);
+  add("div", "BMC Ta’lim · Weekly Tests", "", row);
 }
 
 function screen(title, art) {

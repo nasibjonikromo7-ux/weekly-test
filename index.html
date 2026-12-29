@@ -36,6 +36,8 @@ nav button.on{background:#e6ebfc;color:var(--accent)}
 .brand span{background:var(--accent);color:#fff;border-radius:12px;padding:8px 10px}
 .grid button{background:linear-gradient(135deg,#7f93e8,#4a63cf);color:#fff;border:0}
 nav{left:12px;right:12px;bottom:10px;border-radius:24px;border:1px solid var(--line);box-shadow:0 8px 24px #2a3f8f26;padding:8px}
+button.guest{background:var(--coral);color:#fff;border:0;border-radius:40px;margin-top:22px;box-shadow:0 6px 0 #c95a43,0 10px 20px #f4785e40}
+button.guest:active{transform:translateY(4px);box-shadow:0 2px 0 #c95a43}
 </style>
 </head>
 <body>
@@ -151,7 +153,7 @@ function chooseLevel() {
     add("p", "Guest test / Mehmonlar uchun test");
     button("← I'm a BMC student", () => { guest = false; chooseLevel(); }, "back");
   } else {
-    button("🙋 I'm not a BMC student · BMC o‘quvchisi emasman", () => { guest = true; chooseLevel(); });
+    button("🙋 Guest test · Mehmon →", () => { guest = true; chooseLevel(); }, "guest");
   }
 }
 

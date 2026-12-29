@@ -55,6 +55,7 @@ const LEVELS = ["A1+", "A2", "B1", "B1+", "B2", "B2+"];
 
 const app = document.getElementById("app");
 let level, name, week, list, i, answers, timer;
+let guest = false;
 
 function add(tag, text, cls, parent = app) {
   const el = document.createElement(tag);
@@ -145,7 +146,13 @@ function problem(error, retry) {
 function chooseLevel() {
   screen("Choose your level", true);
   const grid = add("div", "", "grid");
-  LEVELS.forEach(l => button(l, () => { level = l; chooseName(); }, "", grid));
+  LEVELS.forEach(l => button(l, () => { level = l; guest ? guestForm() : chooseName(); }, "", grid));
+  if (guest) {
+    add("p", "Guest test / Mehmonlar uchun test");
+    button("← I'm a BMC student", () => { guest = false; chooseLevel(); }, "back");
+  } else {
+    button("🙋 I'm not a BMC student · BMC o‘quvchisi emasman", () => { guest = true; chooseLevel(); });
+  }
 }
 
 function chooseName() {
@@ -174,6 +181,43 @@ function chooseName() {
   button("← Back", chooseLevel, "back");
 }
 
+async function guestForm() {
+  screen("Guest · Mehmon");
+  add("p", level);
+  const input = add("input");
+  input.placeholder = "Full name / Ism familiya";
+  input.value = name || "";
+  const share = button("📱 Share my number · Raqamimni yuborish", () => {
+    const tg = window.Telegram?.WebApp;
+    if (!tg?.isVersionAtLeast?.("6.9")) { status.textContent = "Please update Telegram. / Telegramni yangilang."; return; }
+    tg.requestContact(async sent => {
+      if (!sent) return;
+      status.textContent = "Saving… / Saqlanmoqda…";
+      // the number reaches the bot a moment later, so check a few times
+      for (let n = 0; n < 6; n++) {
+        await new Promise(r => setTimeout(r, 1000));
+        try { if ((await api("contact")).phone) { have.phone = true; break; } } catch (e) {}
+      }
+      status.textContent = have.phone ? "Number saved ✅ Raqam saqlandi" : "Not received yet, try again. / Qayta urinib ko‘ring.";
+      update();
+    });
+  });
+  const status = add("p");
+  add("p", "BMC Ta’lim may contact you about courses. Under 18? Ask a parent first.");
+  add("p", "BMC Ta’lim kurslar bo‘yicha siz bilan bog‘lanishi mumkin. 18 yoshga to‘lmagan bo‘lsangiz, avval ota-onangizdan ruxsat so‘rang.");
+  const next = button("Continue · Davom etish", () => { name = input.value.trim(); chooseWeek(); }, "main");
+  button("← Back", chooseLevel, "back");
+  let have = {};
+  const update = () => { next.disabled = input.value.trim().length < 3 || !(have.phone || have.username); };
+  input.oninput = update;
+  update();
+  try { have = await api("contact"); } catch (e) { status.textContent = e.message; }
+  if (have.phone) status.textContent = "Number saved ✅ Raqam saqlandi";
+  else if (have.username) status.textContent = "We have your Telegram username ✅ Sharing the number is optional. / Raqam yuborish ixtiyoriy.";
+  else status.textContent = "Share your number to continue. / Davom etish uchun raqamingizni yuboring.";
+  update();
+}
+
 async function chooseWeek() {
   screen("Weekly tests · " + level);
   add("p", name);
@@ -185,7 +229,7 @@ async function chooseWeek() {
     const b = button((ok ? "" : "🔒 ") + "Week " + w, () => { week = w; ready(); }, "", grid);
     b.disabled = !ok;
   }
-  button("← Back", chooseName, "back");
+  button("← Back", () => guest ? guestForm() : chooseName(), "back");
 }
 
 function ready() {
@@ -194,7 +238,7 @@ function ready() {
   add("p", "You have one attempt. You cannot go back after answering.");
   const start = button("Start test", async () => {
     start.disabled = true;
-    try { list = (await api("start", {name})).questions; } catch (e) { return problem(e); }
+    try { list = (await api("start", {name, guest})).questions; } catch (e) { return problem(e); }
     i = 0; answers = {}; question();
   }, "main");
   button("← Back", chooseWeek, "back");

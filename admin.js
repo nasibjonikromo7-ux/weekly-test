@@ -52,6 +52,7 @@ function manage() {
   page("🛠 Manage", null);
   button("👥 Students", () => students("A1+"));
   button("📊 Results", () => results("A1+", "1"));
+  button("📝 Questions", () => questions("A1+", "1"));
   button("✍️ Check answers", checks);
   button("⚙️ Settings", options);
 }
@@ -141,6 +142,86 @@ async function answersOf(r, lv, wk) {
   });
 }
 
+function area(label, value, rows) {
+  add("p", label);
+  const el = add("textarea");
+  el.rows = rows;
+  el.value = value;
+  el.spellcheck = false;
+  return el;
+}
+const lines = el => el.value.split("\n").map(x => x.trim()).filter(Boolean);
+
+async function questions(lv, wk) {
+  const here = page("📝 Questions");
+  const levels = select(levelList(), lv);
+  const weeks = select(weekList(), wk);
+  levels.onchange = weeks.onchange = () => questions(levels.value, weeks.value);
+  let out;
+  try { out = await admin("questions", {level: lv, week: Number(wk)}); } catch (e) { if (here()) fail(e); return; }
+  if (!here()) return;
+  button("📋 Paste a whole test", () => paste(lv, wk, out), "main");
+  button("➕ Add one question", () => edit({part: "grammar", answers: []}, lv, wk, out));
+  add("p", out.questions.length + " questions · " + out.questions.reduce((n, q) => n + q.points, 0) + " points");
+  if (out.attempts) add("p", "⚠️ Attempts on this test: " + out.attempts + ". Changes affect those scores.", "error");
+  out.questions.forEach((q, n) => button((n + 1) + ". " + q.question, () => edit(q, lv, wk, out), "row"));
+}
+
+function edit(q, lv, wk, out) {
+  page(q.id ? "Edit question" : "New question", () => questions(lv, wk));
+  if (out.attempts) add("p", "⚠️ Some people already took this test.", "error");
+  const part = select([["grammar", "Grammar"], ["vocab", "Vocabulary"], ["translation", "Translation"]], q.part);
+  const instruction = area("Instruction", q.instruction || "", 2);
+  const text = area("Question (for translation: Uzbek)", q.question || "", 2);
+  const ru = area("Russian (translation only, optional)", q.question_ru || "", 2);
+  const options = area("Choices, one per line (leave empty for a typed answer)", (q.options || []).join("\n"), 4);
+  const answers = area("Correct answer (typed: one accepted answer per line)", q.answers.join("\n"), 3);
+  add("p", "Points");
+  const points = add("input");
+  points.type = "number";
+  points.min = 1;
+  points.max = 10;
+  points.value = q.points || "";
+  points.placeholder = "1, translation 2";
+  const save = button("Save", null, "main");
+  save.onclick = act(save, () => admin("saveq", {id: q.id, level: lv, week: Number(wk), question: {
+    part: part.value, instruction: instruction.value, question: text.value, question_ru: ru.value,
+    options: lines(options), answers: lines(answers), points: Number(points.value)}}),
+    () => questions(lv, wk));
+  if (!q.id) return;
+  const remove = button("🗑 Delete question", null, "danger");
+  remove.onclick = async () => {
+    if (await ask("Delete this question? This cannot be undone.")) {
+      act(remove, () => admin("delq", {id: q.id}), () => questions(lv, wk))();
+    }
+  };
+}
+
+const EXAMPLE = `[grammar] Choose the correct answer.
+She ___ to school. = *goes | go | going
+[grammar] Write the correct form of the verb.
+I ___ (see) him now. = can see
+[translation] Translate into English.
+Men kitob o‘qiyapman. // Я читаю книгу. = I am reading a book; I'm reading a book`;
+
+function paste(lv, wk, out) {
+  page("📋 Paste a test", () => questions(lv, wk));
+  add("p", lv + " · Week " + wk);
+  add("p", "One question per line, with = before the answer. Put * before the correct choice.");
+  add("pre", EXAMPLE);
+  const box = area("Your test", "", 12);
+  const how = out.questions.length
+    ? select([["replace", "Replace the " + out.questions.length + " questions there now"], ["add", "Add to them"]], "replace")
+    : null;
+  const save = button("Save test", null, "main");
+  save.onclick = async () => {
+    const replace = how?.value === "replace";
+    if (replace && !await ask("Replace all " + out.questions.length + " questions?" +
+      (out.attempts ? " Attempts on this test: " + out.attempts + ". Their scores will be lost." : ""))) return;
+    act(save, () => admin("paste", {level: lv, week: Number(wk), text: box.value, replace}), () => questions(lv, wk))();
+  };
+}
+
 async function checks() {
   const here = page("✍️ Check answers");
   let out;
@@ -178,11 +259,15 @@ async function options() {
   time.value = cfg.minutes;
   add("p", "Open for everyone before its day");
   const open = select([["0", "No week"], ...weekList()], String(cfg.preview));
+  add("p", "Reminder on each test day, about 09:00");
+  const remind = select([["on", "On"], ["off", "Off"]], cfg.reminder ? "on" : "off");
+  const try_ = button("📨 Send me the reminder now", null, "small");
+  try_.onclick = act(try_, () => admin("remindme"), () => { try_.disabled = false; note.textContent = "Sent ✅ Check the bot chat."; });
   const note = add("p");
   const save = button("Save", null, "main");
   save.onclick = async () => {
     if (first.value !== cfg.first && !await ask("Change the test dates? All eight weeks will move.")) return;
-    act(save, () => admin("save", {first: first.value, minutes: Number(time.value), preview: Number(open.value)}),
+    act(save, () => admin("save", {first: first.value, minutes: Number(time.value), preview: Number(open.value), reminder: remind.value === "on"}),
       () => { cfg.first = first.value; save.disabled = false; note.textContent = "Saved ✅"; })();
   };
   const clear = button("🧹 Delete all trial results", null, "danger");

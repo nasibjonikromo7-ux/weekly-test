@@ -143,6 +143,15 @@ function openTelegram(url) {
   if (window.Telegram?.WebApp?.initData) Telegram.WebApp.openTelegramLink(url);
   else window.open(url);
 }
+// Opens Telegram's chat picker with the bot's share card ready.
+function share() {
+  const tg = window.Telegram?.WebApp;
+  try {
+    if (tg?.isVersionAtLeast?.("6.7")) return tg.switchInlineQuery("", ["users", "groups", "channels"]);
+  } catch (e) {}
+  openTelegram("https://t.me/share/url?url=" + encodeURIComponent("https://t.me/Bmcweeklybot"));
+}
+
 function advert() {
   const ad = add("div", "", "ad");
   add("p", "📚 Study English with " + CENTER, "", ad);
@@ -159,6 +168,7 @@ function advert() {
 function center() {
   screen("Our center", true);
   tab("tabCenter");
+  button("📤 Share with friends", share, "main");
   advert();
 }
 async function api(action, data = {}) {
@@ -431,6 +441,7 @@ async function result() {
   if (out.pending) info("⏳", out.pending + (out.pending === 1 ? " answer" : " answers") + " being checked", "Your score may go up.", "amber");
   info("✅", "Result saved", "Your teacher can see it.");
   info("🔒", "Mistakes and rankings", "They open tomorrow.");
+  button("📤 Share with friends", share, "main");
   advert();
   button("Back to tests", chooseWeek);
 }

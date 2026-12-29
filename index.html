@@ -27,25 +27,13 @@ button:disabled{opacity:.4;cursor:default}
 // ---- CHANGE THESE ----
 const CENTER = "Our Learning Center";
 const CONTACT = "https://t.me/your_center";   // your center's Telegram link
-const OPEN_WEEKS = [1, 2];
 const SECONDS = 30;                           // time for each question
+const API = "https://mixckstpqxenccwndikr.supabase.co/functions/v1/api";
 
-// Fake names for now. Real names will come from Supabase.
-const NAMES = ["Student One", "Student Two", "Student Three"];
 const LEVELS = ["A1+", "A2", "B1", "B1+", "B2", "B2+"];
 
-// Demo questions, the same for every level and week.
-// With "options" = multiple choice. Without = typed answer.
-const QUESTIONS = [
-  {q: "Translate: deraza", answers: ["window"]},
-  {q: "She ___ to school every day.", options: ["go", "goes", "going"], answers: ["goes"]},
-  {q: "Past simple of \"buy\"", answers: ["bought"]},
-  {q: "I ___ TV now.", options: ["watch", "am watching", "watched"], answers: ["am watching"]},
-  {q: "Translate: o‘qituvchi", answers: ["teacher"]}
-];
-
 const app = document.getElementById("app");
-let level, name, week, list, i, score, timer;
+let level, name, week, list, i, answers, timer;
 
 function add(tag, text, cls, parent = app) {
   const el = document.createElement(tag);
@@ -65,13 +53,21 @@ function screen(title) {
   app.textContent = "";
   add("h1", title);
 }
-function shuffle(items) {
-  const a = [...items];
-  for (let k = a.length - 1; k > 0; k--) {
-    const j = Math.floor(Math.random() * (k + 1));
-    [a[k], a[j]] = [a[j], a[k]];
-  }
-  return a;
+async function api(action, data = {}) {
+  const res = await fetch(API, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action, initData: window.Telegram?.WebApp?.initData || "", level, week, ...data})
+  });
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error || "Connection problem.");
+  return out;
+}
+function problem(error, retry) {
+  screen("Sorry");
+  add("p", error.message === "Failed to fetch" ? "No connection. Check your internet." : error.message);
+  if (retry) button("Try again", retry, "main");
+  button("Back to start", chooseLevel);
 }
 
 function chooseLevel() {
@@ -85,42 +81,56 @@ function chooseName() {
   const input = add("input");
   input.placeholder = "Search or type your full name";
   const box = add("div");
+  let latest = 0;
   const next = button("Continue", () => { name = input.value.trim(); chooseWeek(); }, "main");
-  const update = () => {
-    box.textContent = "";
-    const t = input.value.trim().toLowerCase();
-    NAMES.filter(n => n.toLowerCase().includes(t)).forEach(n =>
-      button(n, () => { input.value = n; update(); }, "", box));
+  const update = async () => {
+    const t = input.value.trim();
+    const mine = ++latest;
     next.disabled = t.length < 3;
+    box.textContent = "";
+    if (t.length < 3) return;
+    try {
+      const {names} = await api("names", {search: t});
+      if (mine !== latest) return;
+      names.forEach(n => button(n, () => { input.value = n; box.textContent = ""; }, "", box));
+    } catch (e) {
+      if (mine === latest) add("p", e.message, "", box);
+    }
   };
   input.oninput = update;
-  update();
+  next.disabled = true;
   button("← Back", chooseLevel);
 }
 
-function chooseWeek() {
+async function chooseWeek() {
   screen("Weekly tests · " + level);
   add("p", name);
+  let open;
+  try { open = (await api("weeks")).weeks; } catch (e) { return problem(e, chooseWeek); }
   const grid = add("div", "", "grid");
   for (let w = 1; w <= 8; w++) {
-    const open = OPEN_WEEKS.includes(w);
-    const b = button((open ? "" : "🔒 ") + "Week " + w, () => { week = w; ready(); }, "", grid);
-    b.disabled = !open;
+    const ok = open.includes(w);
+    const b = button((ok ? "" : "🔒 ") + "Week " + w, () => { week = w; ready(); }, "", grid);
+    b.disabled = !ok;
   }
   button("← Back", chooseName);
 }
 
 function ready() {
   screen("Week " + week);
-  add("p", QUESTIONS.length + " questions · " + SECONDS + " seconds each");
-  add("p", "You cannot go back after answering.");
-  button("Start test", () => { list = shuffle(QUESTIONS); i = 0; score = 0; question(); }, "main");
+  add("p", SECONDS + " seconds for each question");
+  add("p", "You have one attempt. You cannot go back after answering.");
+  const start = button("Start test", async () => {
+    start.disabled = true;
+    try { list = (await api("start", {name})).questions; } catch (e) { return problem(e); }
+    i = 0; answers = {}; question();
+  }, "main");
   button("← Back", chooseWeek);
 }
 
 function question() {
   const item = list[i];
-  screen(item.q);
+  screen(item.question);
   const bar = add("div", "", "bar");
   add("div", "", "", bar).style.width = (i / list.length * 100) + "%";
   const info = add("p");
@@ -128,12 +138,12 @@ function question() {
   const answer = value => {
     if (done) return;
     done = true;
-    if (item.answers.includes(value.trim().toLowerCase())) score++;
+    answers[item.id] = value;
     i++;
     i < list.length ? question() : result();
   };
   if (item.options) {
-    shuffle(item.options).forEach(o => button(o, () => answer(o)));
+    item.options.forEach(o => button(o, () => answer(o)));
   } else {
     const form = add("form");
     input = add("input", "", "", form);
@@ -156,11 +166,14 @@ function question() {
   tick();
 }
 
-function result() {
+async function result() {
+  screen("Sending…");
+  let out;
+  try { out = await api("submit", {answers}); } catch (e) { return problem(e, result); }
   screen("Well done! 🎉");
   add("p", name + " · " + level + " · Week " + week);
-  add("h1", score + " / " + list.length);
-  add("p", "Demo version: the result is not sent to the teacher yet.");
+  add("h1", out.score + " / " + out.total);
+  add("p", "Your result is saved ✅");
   const ad = add("div", "", "ad");
   add("p", "📚 Study English with " + CENTER, "", ad);
   add("p", "New groups start every two months.", "", ad);

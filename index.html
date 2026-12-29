@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Test</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{font-family:sans-serif;padding:20px;text-align:center}
+input,button{font-size:20px;padding:12px;width:100%;box-sizing:border-box;margin-top:12px}
+</style>
+</head>
+<body>
+<h2 id="q"></h2>
+<form id="f">
+<input id="a" placeholder="Type in English" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+<button>Next</button>
+</form>
+<script>
+const words = [
+  ["deraza", ["window"]],
+  ["o‘qituvchi", ["teacher"]],
+  ["chiroyli", ["beautiful", "pretty"]],
+  ["sotib olmoq", ["buy"]],
+  ["ob-havo", ["weather"]]
+];
+words.sort(() => Math.random() - 0.5);
+let i = 0, score = 0;
+const q = document.getElementById("q");
+const a = document.getElementById("a");
+const f = document.getElementById("f");
+function show(){ q.textContent = words[i][0]; a.value = ""; a.focus(); }
+f.onsubmit = e => {
+  e.preventDefault();
+  if (words[i][1].includes(a.value.trim().toLowerCase())) score++;
+  i++;
+  if (i < words.length) show();
+  else { q.textContent = "Score: " + score + " / " + words.length; f.remove(); }
+};
+Telegram.WebApp.ready();
+show();
+</script>
+</body>
+</html>
